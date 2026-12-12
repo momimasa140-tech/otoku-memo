@@ -1,0 +1,6 @@
+{
+  "name": "お買い物お得帳",
+  "description": "コンビニ・スーパー・ドラッグストアの公式クーポンリンク集、買い物メモ、お得日メモをまとめたスマートフォン向けWebアプリ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
