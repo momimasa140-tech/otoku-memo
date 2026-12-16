@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface NearbyStore {
   id: number;
   name: string;
   category: 'convenience' | 'supermarket' | 'drugstore' | 'homecenter';
   categoryLabel: string;
-  distance: number; // メートル
-  lat: number;
-  lon: number;
+  distance: number;
+  dealTip: string | null;
 }
 
 const CATEGORY_MAP: Record<string, { key: NearbyStore['category']; label: string; color: string }> = {
@@ -19,7 +18,33 @@ const CATEGORY_MAP: Record<string, { key: NearbyStore['category']; label: string
   hardware: { key: 'homecenter', label: 'ホームセンター', color: 'bg-amber-100 text-amber-800' },
 };
 
-// 2点間の距離（メートル）を計算する関数
+// 店舗名から定番のお得・キャンペーン情報を自動判定する辞書
+const CHAIN_DEAL_RULES: { keywords: string[]; tip: string }[] = [
+  { keywords: ['セブン', '7-Eleven'], tip: 'アプリ提示で無料クーポン・プライチ対象商品を要チェック' },
+  { keywords: ['ローソン', 'LAWSON'], tip: 'Ponta/dポイントお試し引換券・アプリ限定クーポン配信中' },
+  { keywords: ['ファミリーマート', 'ファミマ', 'FamilyMart'], tip: 'ファミペイ提示で無料クーポン・1個買うと1個もらえる企画実施中' },
+  { keywords: ['イオン', 'マックスバリュ', 'ザ・ビッグ', 'AEON'], tip: '毎月20・30日はお客さま感謝デー5%OFF／火曜市・WAONポイント倍増' },
+  { keywords: ['フジ', 'FUJI'], tip: 'エフカポイント倍増デー・公式アプリで特売チラシ配信中' },
+  { keywords: ['マルナカ'], tip: 'WAON POINTお得デー・アプリクーポン配信中' },
+  { keywords: ['ウエルシア', 'welcia'], tip: '毎月20日はVポイント/WAON POINT1.5倍分お買い物可能・月曜ポイント2倍' },
+  { keywords: ['ツルハ'], tip: '毎月1・10・20日はツルハお客様感謝デー5%OFF' },
+  { keywords: ['コスモス'], tip: '現金特価で毎日安売り・公式アプリ限定クーポン配信中' },
+  { keywords: ['レデイ', 'くすりのレデイ'], tip: 'ポイント倍増デー・アプリ限定10〜15%OFFクーポン配信中' },
+  { keywords: ['マツモトキヨシ', 'マツキヨ'], tip: '公式アプリルーレットで最大20%OFFクーポン・dポイント併用可' },
+  { keywords: ['コーナン'], tip: '楽天ポイント/dポイント提示でポイント付与・アプリチラシ公開中' },
+  { keywords: ['ダイキ', 'DCM'], tip: 'マイボポイント対象・公式アプリで週末特売チラシ公開中' },
+  { keywords: ['コメリ'], tip: 'コメリカード・アプリ提示でポイント還元＆特価チラシ配信中' },
+];
+
+function detectDealTip(storeName: string): string | null {
+  for (const rule of CHAIN_DEAL_RULES) {
+    if (rule.keywords.some((kw) => storeName.includes(kw))) {
+      return rule.tip;
+    }
+  }
+  return null;
+}
+
 function calcDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371e3;
   const rad = Math.PI / 180;
@@ -49,9 +74,8 @@ export const NearbyFlyersTab: React.FC = () => {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
-        const radius = 2500; // 半径2.5km以内を検索
+        const radius = 2500;
 
-        // Overpass API（OpenStreetMap）で4業種を一括取得
         const query = `
           [out:json][timeout:15];
           (
@@ -86,20 +110,18 @@ export const NearbyFlyersTab: React.FC = () => {
                 category: catInfo.key,
                 categoryLabel: catInfo.label,
                 distance: calcDistance(latitude, longitude, elLat, elLon),
-                lat: elLat,
-                lon: elLon,
+                dealTip: detectDealTip(name),
               };
             })
             .filter(Boolean)
-            // 距離が近い順に並び替え
             .sort((a: NearbyStore, b: NearbyStore) => a.distance - b.distance);
 
           setStores(parsed);
           if (parsed.length === 0) {
             setError('半径2.5km以内に該当する店舗が見つかりませんでした。');
           }
-        } catch (err) {
-          setError('周辺店舗の取得中に通信エラーが発生しました。少し時間をおいて再度お試しください。');
+        } catch {
+          setError('周辺店舗の取得中に通信エラーが発生しました。再読み込みボタンをお試しください。');
         } finally {
           setLoading(false);
         }
@@ -107,19 +129,23 @@ export const NearbyFlyersTab: React.FC = () => {
       (geoErr) => {
         setLoading(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setError('位置情報の利用が許可されていません。ブラウザの設定から位置情報を許可してください。');
+          setError('位置情報の利用が許可されていません。スマホの設定から位置情報を許可してください。');
         } else {
-          setError('現在地を取得できませんでした。屋外や電波の良い場所で再度お試しください。');
+          setError('現在地を取得できませんでした。「位置情報を再取得」ボタンを押してください。');
         }
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
 
+  // 画面を開いた瞬間に自動で位置情報と周辺店舗を取得
+  useEffect(() => {
+    fetchNearbyStores();
+  }, []);
+
   const filteredStores =
     filter === 'all' ? stores : stores.filter((s) => s.category === filter);
 
-  // 店舗名から各種チラシ・特売検索URLを生成
   const getFlyerLinks = (storeName: string) => {
     const encoded = encodeURIComponent(`${storeName} チラシ`);
     const storeOnly = encodeURIComponent(storeName);
@@ -131,32 +157,31 @@ export const NearbyFlyersTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 pb-8">
-      {/* ヘッダー・現在地取得ボタン */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-        <h2 className="text-base font-bold text-gray-800 mb-1">
-          📍 現在地から近くのチラシを探す
-        </h2>
-        <p className="text-xs text-gray-500 mb-3">
-          半径2.5km以内のコンビニ・スーパー・ドラッグストア・ホームセンターを自動検索します。
+    <div className="space-y-3 mb-6">
+      <div className="bg-white p-3.5 rounded-xl shadow-sm border border-emerald-100">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <h2 className="text-sm sm:text-base font-bold text-emerald-900">
+            📍 現在地周辺の店舗・お得情報
+          </h2>
+          <button
+            onClick={fetchNearbyStores}
+            disabled={loading}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-xs font-bold rounded-lg transition shrink-0"
+          >
+            {loading ? '検索中...' : '位置情報を再取得'}
+          </button>
+        </div>
+        <p className="text-xs text-gray-500">
+          半径2.5km以内のコンビニ・スーパー・ドラッグストア・ホームセンターを自動表示しています。
         </p>
-        <button
-          onClick={fetchNearbyStores}
-          disabled={loading}
-          className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white font-bold rounded-lg shadow-sm transition flex items-center justify-center gap-2"
-        >
-          {loading ? '現在地と周辺店舗を検索中...' : '現在地を取得して店舗を更新する'}
-        </button>
       </div>
 
-      {/* エラー表示 */}
       {error && (
         <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
           {error}
         </div>
       )}
 
-      {/* 業種フィルター */}
       {stores.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {[
@@ -181,7 +206,6 @@ export const NearbyFlyersTab: React.FC = () => {
         </div>
       )}
 
-      {/* 店舗一覧カード */}
       <div className="space-y-2.5">
         {filteredStores.map((store) => {
           const links = getFlyerLinks(store.name);
@@ -194,7 +218,7 @@ export const NearbyFlyersTab: React.FC = () => {
               key={store.id}
               className="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100"
             >
-              <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="flex items-start justify-between gap-2 mb-1.5">
                 <div>
                   <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded mb-1 ${badgeStyle}`}>
                     {store.categoryLabel}
@@ -206,7 +230,13 @@ export const NearbyFlyersTab: React.FC = () => {
                 </span>
               </div>
 
-              {/* 各種チラシ・公式検索リンク */}
+              {/* チェーン店ごとの自動判定お得情報 */}
+              {store.dealTip && (
+                <div className="my-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200/80 rounded-lg text-xs text-amber-900 font-medium">
+                  💡 {store.dealTip}
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-1.5 mt-2">
                 <a
                   href={links.tokubai}
