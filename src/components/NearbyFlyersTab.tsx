@@ -7,6 +7,8 @@ interface NearbyStore {
   categoryLabel: string;
   distance: number;
   dealTip: string | null;
+  officialUrl: string;
+  officialLabel: string;
 }
 
 const CATEGORY_MAP: Record<string, { key: NearbyStore['category']; label: string; color: string }> = {
@@ -18,30 +20,191 @@ const CATEGORY_MAP: Record<string, { key: NearbyStore['category']; label: string
   hardware: { key: 'homecenter', label: 'ホームセンター', color: 'bg-amber-100 text-amber-800' },
 };
 
-const CHAIN_DEAL_RULES: { keywords: string[]; tip: string }[] = [
-  { keywords: ['セブン', '7-Eleven'], tip: 'アプリ提示で無料クーポン・プライチ対象商品を要チェック' },
-  { keywords: ['ローソン', 'LAWSON'], tip: 'Ponta/dポイントお試し引換券・アプリ限定クーポン配信中' },
-  { keywords: ['ファミリーマート', 'ファミマ', 'FamilyMart'], tip: 'ファミペイ提示で無料クーポン・1個買うと1個もらえる企画実施中' },
-  { keywords: ['イオン', 'マックスバリュ', 'ザ・ビッグ', 'AEON'], tip: '毎月20・30日はお客さま感謝デー5%OFF／火曜市・WAONポイント倍増' },
-  { keywords: ['フジ', 'FUJI'], tip: 'エフカポイント倍増デー・公式アプリで特売チラシ配信中' },
-  { keywords: ['マルナカ'], tip: 'WAON POINTお得デー・アプリクーポン配信中' },
-  { keywords: ['ウエルシア', 'welcia'], tip: '毎月20日はVポイント/WAON POINT1.5倍分お買い物可能・月曜ポイント2倍' },
-  { keywords: ['ツルハ'], tip: '毎月1・10・20日はツルハお客様感謝デー5%OFF' },
-  { keywords: ['コスモス'], tip: '現金特価で毎日安売り・公式アプリ限定クーポン配信中' },
-  { keywords: ['レデイ', 'くすりのレデイ'], tip: 'ポイント倍増デー・アプリ限定10〜15%OFFクーポン配信中' },
-  { keywords: ['マツモトキヨシ', 'マツキヨ'], tip: '公式アプリルーレットで最大20%OFFクーポン・dポイント併用可' },
-  { keywords: ['コーナン'], tip: '楽天ポイント/dポイント提示でポイント付与・アプリチラシ公開中' },
-  { keywords: ['ダイキ', 'DCM'], tip: 'マイボポイント対象・公式アプリで週末特売チラシ公開中' },
-  { keywords: ['コメリ'], tip: 'コメリカード・アプリ提示でポイント還元＆特価チラシ配信中' },
+// チェーン名ごとの「公式サイトURL・ボタン名・お得情報」辞書
+const CHAIN_OFFICIAL_RULES: {
+  keywords: string[];
+  officialLabel: string;
+  officialUrl: string;
+  tip: string;
+}[] = [
+  // コンビニ
+  {
+    keywords: ['セブン', '7-Eleven'],
+    officialLabel: 'セブン公式キャンペーン',
+    officialUrl: 'https://www.sej.co.jp/cmp/',
+    tip: 'アプリ提示で無料クーポン・プライチ対象商品を要チェック',
+  },
+  {
+    keywords: ['ローソン', 'LAWSON'],
+    officialLabel: 'ローソン公式キャンペーン',
+    officialUrl: 'https://www.lawson.co.jp/campaign/',
+    tip: 'Ponta/dポイントお試し引換券・アプリ限定クーポン配信中',
+  },
+  {
+    keywords: ['ファミリーマート', 'ファミマ', 'FamilyMart'],
+    officialLabel: 'ファミマ公式キャンペーン',
+    officialUrl: 'https://www.family.co.jp/campaign.html',
+    tip: 'ファミペイ提示で無料クーポン・1個買うと1個もらえる企画実施中',
+  },
+  {
+    keywords: ['ミニストップ', 'MINISTOP'],
+    officialLabel: 'ミニストップ公式お得情報',
+    officialUrl: 'https://www.ministop.co.jp/campaign/',
+    tip: 'WAONポイントボーナス・アプリ限定クーポン配信中',
+  },
+  // スーパー
+  {
+    keywords: ['イオン', 'マックスバリュ', 'ザ・ビッグ', 'AEON'],
+    officialLabel: 'イオン公式店舗・チラシ',
+    officialUrl: 'https://www.aeon.com/store/',
+    tip: '毎月20・30日はお客さま感謝デー5%OFF／火曜市・WAONポイント倍増',
+  },
+  {
+    keywords: ['ライフ', 'LIFE'],
+    officialLabel: 'ライフ公式店舗・チラシ',
+    officialUrl: 'https://www.lifecorp.jp/store/',
+    tip: 'LaCuCaポイント倍増デー・公式アプリクーポン配信中',
+  },
+  {
+    keywords: ['万代', 'mandai'],
+    officialLabel: '万代公式店舗・チラシ',
+    officialUrl: 'https://www.mandai-net.co.jp/shop/',
+    tip: '万代ポイントカード・公式アプリで日替わり特売チラシ公開中',
+  },
+  {
+    keywords: ['玉出', 'スーパー玉出'],
+    officialLabel: 'スーパー玉出公式チラシ',
+    officialUrl: 'https://www.supertamade.co.jp/store/',
+    tip: '毎日日替わり1円セール・激安特売チラシ公開中',
+  },
+  {
+    keywords: ['イズミヤ', '阪急オアシス', '関西スーパー'],
+    officialLabel: 'エイチ・ツー・オー公式チラシ',
+    officialUrl: 'https://www.izumiya.jp/shop/',
+    tip: 'Sポイント優待デー・公式アプリクーポン配信中',
+  },
+  {
+    keywords: ['業務スーパー'],
+    officialLabel: '業務スーパー公式特売情報',
+    officialUrl: 'https://www.gyomusuper.jp/sale/',
+    tip: '月間特売・総力祭セール情報を公式サイトで公開中',
+  },
+  {
+    keywords: ['ドン・キホーテ', 'ドンキ', 'MEGAドン'],
+    officialLabel: 'ドンキ公式店舗・チラシ',
+    officialUrl: 'https://www.donki.com/store/',
+    tip: 'majicaアプリ会員限定クーポン・驚安チラシ公開中',
+  },
+  {
+    keywords: ['ロピア', 'LOPIA'],
+    officialLabel: 'ロピア公式店舗情報',
+    officialUrl: 'https://lopia.jp/shops',
+    tip: '公式アプリ「ロピタ」で各店舗の最新チラシ・特売情報を配信中',
+  },
+  {
+    keywords: ['フジ', 'FUJI'],
+    officialLabel: 'フジ公式店舗・チラシ',
+    officialUrl: 'https://www.the-fuji.com/store/',
+    tip: 'エフカポイント倍増デー・公式アプリで特売チラシ配信中',
+  },
+  // ドラッグストア
+  {
+    keywords: ['ウエルシア', 'welcia'],
+    officialLabel: 'ウエルシア公式店舗・チラシ',
+    officialUrl: 'https://store.welcia.co.jp/welcia/',
+    tip: '毎月20日はVポイント/WAON POINT1.5倍分お買い物可能・月曜ポイント2倍',
+  },
+  {
+    keywords: ['スギ薬局', 'スギドラッグ'],
+    officialLabel: 'スギ薬局公式店舗・チラシ',
+    officialUrl: 'https://www.sugi-net.jp/tenpo',
+    tip: '公式アプリで15%OFFクーポン・ポイント倍増デー配信中',
+  },
+  {
+    keywords: ['マツモトキヨシ', 'マツキヨ'],
+    officialLabel: 'マツキヨ公式店舗・チラシ',
+    officialUrl: 'https://www.matsukiyococokara-online.com/store/',
+    tip: '公式アプリルーレットで最大20%OFFクーポン・dポイント併用可',
+  },
+  {
+    keywords: ['ココカラファイン'],
+    officialLabel: 'ココカラ公式店舗・チラシ',
+    officialUrl: 'https://www.matsukiyococokara-online.com/store/',
+    tip: 'ポイント倍増デー・公式アプリクーポン配信中',
+  },
+  {
+    keywords: ['ツルハ'],
+    officialLabel: 'ツルハ公式店舗・チラシ',
+    officialUrl: 'https://shop.tsuruha-g.com/',
+    tip: '毎月1・10・20日はツルハお客様感謝デー5%OFF',
+  },
+  {
+    keywords: ['コスモス'],
+    officialLabel: 'コスモス公式店舗検索',
+    officialUrl: 'https://www.cosmospc.co.jp/shop/',
+    tip: '現金特価で毎日安売り・公式アプリ限定クーポン配信中',
+  },
+  {
+    keywords: ['サンドラッグ'],
+    officialLabel: 'サンドラッグ公式店舗・チラシ',
+    officialUrl: 'https://sundrug-online.com/pages/store-search',
+    tip: '楽天ポイント/dポイント併用可・公式アプリで15%OFFクーポン配信中',
+  },
+  {
+    keywords: ['キリン堂'],
+    officialLabel: 'キリン堂公式店舗・チラシ',
+    officialUrl: 'https://www.kirindo-shop.com/manage/shop/shop.html',
+    tip: 'キリン堂アプリクーポン・ポイント倍増デー実施中',
+  },
+  // ホームセンター
+  {
+    keywords: ['コーナン'],
+    officialLabel: 'コーナン公式店舗・チラシ',
+    officialUrl: 'https://map.hc-kohnan.com/shop',
+    tip: '楽天ポイント/dポイント提示でポイント付与・アプリチラシ公開中',
+  },
+  {
+    keywords: ['ダイキ', 'DCM'],
+    officialLabel: 'DCM公式店舗・チラシ',
+    officialUrl: 'https://www.dcm-hc.co.jp/shop/',
+    tip: 'マイボポイント対象・公式アプリで週末特売チラシ公開中',
+  },
+  {
+    keywords: ['コメリ'],
+    officialLabel: 'コメリ公式店舗・チラシ',
+    officialUrl: 'https://www.komeri.com/shop/storeSearch/CriteriaInput.aspx',
+    tip: 'コメリカード・アプリ提示でポイント還元＆特価チラシ配信中',
+  },
+  {
+    keywords: ['カインズ', 'CAINZ'],
+    officialLabel: 'カインズ公式店舗・チラシ',
+    officialUrl: 'https://map.cainz.com/',
+    tip: 'カインズアプリで店舗在庫確認・会員限定特価チラシ公開中',
+  },
+  {
+    keywords: ['ビバホーム'],
+    officialLabel: 'ビバホーム公式店舗・チラシ',
+    officialUrl: 'https://www.vivahome.co.jp/tenpo_annai/',
+    tip: 'LIXILビバ公式チラシ・会員優待セール開催中',
+  },
 ];
 
-function detectDealTip(storeName: string): string | null {
-  for (const rule of CHAIN_DEAL_RULES) {
+function getChainInfo(storeName: string) {
+  for (const rule of CHAIN_OFFICIAL_RULES) {
     if (rule.keywords.some((kw) => storeName.includes(kw))) {
-      return rule.tip;
+      return {
+        officialLabel: rule.officialLabel,
+        officialUrl: rule.officialUrl,
+        tip: rule.tip,
+      };
     }
   }
-  return null;
+  // 辞書にない店舗は公式Webチラシ検索へ直接誘導
+  return {
+    officialLabel: '公式サイト・チラシを開く',
+    officialUrl: `https://www.google.com/search?q=${encodeURIComponent(`${storeName} 公式 チラシ`)}`,
+    tip: null,
+  };
 }
 
 function calcDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -62,7 +225,6 @@ export const NearbyFlyersTab: React.FC = () => {
   const [filter, setFilter] = useState<'all' | NearbyStore['category']>('all');
   const [areaQuery, setAreaQuery] = useState('');
 
-  // 緯度・経度から周辺店舗を検索する共通処理
   const searchByCoords = async (latitude: number, longitude: number) => {
     setLoading(true);
     setError(null);
@@ -96,13 +258,17 @@ export const NearbyFlyersTab: React.FC = () => {
 
           if (!name || !catInfo || !elLat || !elLon) return null;
 
+          const chainInfo = getChainInfo(name);
+
           return {
             id: el.id,
             name,
             category: catInfo.key,
             categoryLabel: catInfo.label,
             distance: calcDistance(latitude, longitude, elLat, elLon),
-            dealTip: detectDealTip(name),
+            dealTip: chainInfo.tip,
+            officialUrl: chainInfo.officialUrl,
+            officialLabel: chainInfo.officialLabel,
           };
         })
         .filter(Boolean)
@@ -119,7 +285,6 @@ export const NearbyFlyersTab: React.FC = () => {
     }
   };
 
-  // GPSで現在地を取得（iPhone・屋内対応の緩和設定）
   const fetchNearbyStores = () => {
     if (!navigator.geolocation) {
       setError('お使いのブラウザは位置情報に対応していません。下の駅名検索をご利用ください。');
@@ -136,22 +301,21 @@ export const NearbyFlyersTab: React.FC = () => {
       (geoErr) => {
         setLoading(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setError('位置情報の許可が拒否されています（iPhoneの設定＞プライバシー＞位置情報サービス＞SafariのWebサイトを確認してください）。下の地名・駅名検索も使えます。');
+          setError('位置情報の許可が拒否されています。ブラウザの設定から許可するか、下の駅名・市区町村検索をご利用ください。');
         } else if (geoErr.code === geoErr.TIMEOUT) {
-          setError('現在地の測位がタイムアウトしました（屋内・地下で電波が弱い可能性があります）。Wi-Fiをオンにするか、下の地名・駅名検索をお試しください。');
+          setError('現在地の測位がタイムアウトしました。下の駅名・市区町村検索をお試しください。');
         } else {
-          setError(`位置情報を特定できませんでした（コード:${geoErr.code}）。下の地名・駅名から検索できます。`);
+          setError(`位置情報を特定できませんでした（コード:${geoErr.code}）。下の駅名・市区町村から検索できます。`);
         }
       },
       {
-        enableHighAccuracy: false, // 屋内でもWi-Fi/基地局から高速取得するためfalseに設定
-        timeout: 20000,            // タイムアウトを20秒に延長
-        maximumAge: 60000,         // 1分以内のキャッシュ位置情報を許容
+        enableHighAccuracy: false,
+        timeout: 20000,
+        maximumAge: 60000,
       }
     );
   };
 
-  // 地名・駅名から緯度経度を検索して周辺店舗を出す機能（GPS失敗時のバックアップ）
   const handleAreaSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!areaQuery.trim()) return;
@@ -182,22 +346,12 @@ export const NearbyFlyersTab: React.FC = () => {
   const filteredStores =
     filter === 'all' ? stores : stores.filter((s) => s.category === filter);
 
-  const getFlyerLinks = (storeName: string) => {
-    const encoded = encodeURIComponent(`${storeName} チラシ`);
-    const storeOnly = encodeURIComponent(storeName);
-    return {
-      tokubai: `https://tokubai.co.jp/bargain_informations/search?keyword=${storeOnly}`,
-      shufoo: `https://www.shufoo.net/pntweb/shopSearch/searchResult/?searchWord=${storeOnly}`,
-      google: `https://www.google.com/search?q=${encoded}`,
-    };
-  };
-
   return (
     <div className="space-y-3 mb-6">
       <div className="bg-white p-3.5 rounded-xl shadow-sm border border-emerald-100 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm sm:text-base font-bold text-emerald-900">
-            📍 現在地周辺の店舗・お得情報
+            📍 現在地周辺の店舗・公式チラシ
           </h2>
           <button
             type="button"
@@ -209,13 +363,12 @@ export const NearbyFlyersTab: React.FC = () => {
           </button>
         </div>
 
-        {/* GPSが効かない屋内でも使える駅名・市区町村検索フォーム */}
         <form onSubmit={handleAreaSearch} className="flex gap-1.5">
           <input
             type="text"
             value={areaQuery}
             onChange={(e) => setAreaQuery(e.target.value)}
-            placeholder="GPSが使えない場合：駅名や市区町村を入力（例：難波駅）"
+            placeholder="駅名や市区町村で検索（例：難波駅、住之江区）"
             className="flex-1 text-xs px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-emerald-500"
           />
           <button
@@ -261,7 +414,6 @@ export const NearbyFlyersTab: React.FC = () => {
 
       <div className="space-y-2.5">
         {filteredStores.map((store) => {
-          const links = getFlyerLinks(store.name);
           const badgeStyle =
             Object.values(CATEGORY_MAP).find((c) => c.key === store.category)?.color ||
             'bg-gray-100 text-gray-700';
@@ -289,30 +441,23 @@ export const NearbyFlyersTab: React.FC = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-1.5 mt-2">
+              {/* 公式サイト直通のメインボタン＋店舗名公式検索 */}
+              <div className="grid grid-cols-2 gap-2 mt-2.5">
                 <a
-                  href={links.tokubai}
+                  href={store.officialUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-center py-1.5 px-2 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold rounded border border-orange-200"
+                  className="text-center py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition"
                 >
-                  トクバイで見る
+                  🏢 {store.officialLabel}
                 </a>
                 <a
-                  href={links.shufoo}
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`${store.name} 公式サイト チラシ`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-center py-1.5 px-2 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold rounded border border-sky-200"
+                  className="text-center py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition"
                 >
-                  Shufoo!で見る
-                </a>
-                <a
-                  href={links.google}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-center py-1.5 px-2 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-bold rounded border border-gray-200"
-                >
-                  公式チラシ検索
+                  🔍 この店舗の公式ページ
                 </a>
               </div>
             </div>
