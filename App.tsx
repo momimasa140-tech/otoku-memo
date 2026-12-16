@@ -168,6 +168,9 @@ export default function App() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28">
+        {/* ▼ 開いた最初の画面にそのまま周辺店舗とお得情報を表示 ▼ */}
+        {activeTab === 'stores' && <NearbyFlyersTab />}
+
         {activeTab === 'stores' && (
           <StoresTab
             stores={stores}
