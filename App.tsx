@@ -12,6 +12,7 @@ import {
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { DealMemo, ShoppingItem, StoreItem, TabId } from './types';
 import { isDealActiveToday } from './utils/url';
+import { NearbyFlyersTab } from "./components/NearbyFlyersTab";
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
