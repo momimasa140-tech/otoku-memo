@@ -12,7 +12,7 @@ import {
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { DealMemo, ShoppingItem, StoreItem, TabId } from './types';
 import { isDealActiveToday } from './utils/url';
-import { NearbyFlyersTab } from "./components/NearbyFlyersTab";
+import { NearbyFlyersTab } from './components/NearbyFlyersTab';
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
@@ -148,6 +148,17 @@ export default function App() {
             >
               お得カレンダー
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('nearby')}
+              className={`whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === 'nearby'
+                  ? 'text-emerald-700 font-semibold'
+                  : 'hover:text-slate-900'
+              }`}
+            >
+              📍 近くのチラシ
+            </button>
           </div>
 
           <span className="text-xs sm:text-sm font-medium text-slate-500 tabular-nums whitespace-nowrap shrink-0">
@@ -186,6 +197,8 @@ export default function App() {
             onDeleteDeal={handleDeleteDeal}
           />
         )}
+
+        {activeTab === 'nearby' && <NearbyFlyersTab />}
       </main>
 
       <BottomNav
