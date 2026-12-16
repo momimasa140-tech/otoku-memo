@@ -18,7 +18,6 @@ const CATEGORY_MAP: Record<string, { key: NearbyStore['category']; label: string
   hardware: { key: 'homecenter', label: 'ホームセンター', color: 'bg-amber-100 text-amber-800' },
 };
 
-// 店舗名から定番のお得・キャンペーン情報を自動判定する辞書
 const CHAIN_DEAL_RULES: { keywords: string[]; tip: string }[] = [
   { keywords: ['セブン', '7-Eleven'], tip: 'アプリ提示で無料クーポン・プライチ対象商品を要チェック' },
   { keywords: ['ローソン', 'LAWSON'], tip: 'Ponta/dポイントお試し引換券・アプリ限定クーポン配信中' },
@@ -61,10 +60,69 @@ export const NearbyFlyersTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | NearbyStore['category']>('all');
+  const [areaQuery, setAreaQuery] = useState('');
 
+  // 緯度・経度から周辺店舗を検索する共通処理
+  const searchByCoords = async (latitude: number, longitude: number) => {
+    setLoading(true);
+    setError(null);
+    const radius = 2500;
+
+    const query = `
+      [out:json][timeout:15];
+      (
+        node["shop"~"convenience|supermarket|chemist|doityourself|hardware"](around:${radius},${latitude},${longitude});
+        way["shop"~"convenience|supermarket|chemist|doityourself|hardware"](around:${radius},${latitude},${longitude});
+      );
+      out center;
+    `;
+
+    try {
+      const response = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: query,
+      });
+      if (!response.ok) throw new Error('店舗データの取得に失敗しました');
+      const data = await response.json();
+
+      const parsed: NearbyStore[] = (data.elements || [])
+        .map((el: any) => {
+          const tags = el.tags || {};
+          const name = tags.name || tags['name:ja'] || tags.brand;
+          const shopType = tags.shop;
+          const catInfo = CATEGORY_MAP[shopType];
+          const elLat = el.lat ?? el.center?.lat;
+          const elLon = el.lon ?? el.center?.lon;
+
+          if (!name || !catInfo || !elLat || !elLon) return null;
+
+          return {
+            id: el.id,
+            name,
+            category: catInfo.key,
+            categoryLabel: catInfo.label,
+            distance: calcDistance(latitude, longitude, elLat, elLon),
+            dealTip: detectDealTip(name),
+          };
+        })
+        .filter(Boolean)
+        .sort((a: NearbyStore, b: NearbyStore) => a.distance - b.distance);
+
+      setStores(parsed);
+      if (parsed.length === 0) {
+        setError('半径2.5km以内に該当する店舗が見つかりませんでした。');
+      }
+    } catch {
+      setError('周辺店舗データの取得中に通信エラーが発生しました。再度お試しください。');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // GPSで現在地を取得（iPhone・屋内対応の緩和設定）
   const fetchNearbyStores = () => {
     if (!navigator.geolocation) {
-      setError('お使いのブラウザは位置情報に対応していません。');
+      setError('お使いのブラウザは位置情報に対応していません。下の駅名検索をご利用ください。');
       return;
     }
 
@@ -72,73 +130,51 @@ export const NearbyFlyersTab: React.FC = () => {
     setError(null);
 
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const radius = 2500;
-
-        const query = `
-          [out:json][timeout:15];
-          (
-            node["shop"~"convenience|supermarket|chemist|doityourself|hardware"](around:${radius},${latitude},${longitude});
-            way["shop"~"convenience|supermarket|chemist|doityourself|hardware"](around:${radius},${latitude},${longitude});
-          );
-          out center;
-        `;
-
-        try {
-          const response = await fetch('https://overpass-api.de/api/interpreter', {
-            method: 'POST',
-            body: query,
-          });
-          if (!response.ok) throw new Error('店舗データの取得に失敗しました');
-          const data = await response.json();
-
-          const parsed: NearbyStore[] = (data.elements || [])
-            .map((el: any) => {
-              const tags = el.tags || {};
-              const name = tags.name || tags['name:ja'] || tags.brand;
-              const shopType = tags.shop;
-              const catInfo = CATEGORY_MAP[shopType];
-              const elLat = el.lat ?? el.center?.lat;
-              const elLon = el.lon ?? el.center?.lon;
-
-              if (!name || !catInfo || !elLat || !elLon) return null;
-
-              return {
-                id: el.id,
-                name,
-                category: catInfo.key,
-                categoryLabel: catInfo.label,
-                distance: calcDistance(latitude, longitude, elLat, elLon),
-                dealTip: detectDealTip(name),
-              };
-            })
-            .filter(Boolean)
-            .sort((a: NearbyStore, b: NearbyStore) => a.distance - b.distance);
-
-          setStores(parsed);
-          if (parsed.length === 0) {
-            setError('半径2.5km以内に該当する店舗が見つかりませんでした。');
-          }
-        } catch {
-          setError('周辺店舗の取得中に通信エラーが発生しました。再読み込みボタンをお試しください。');
-        } finally {
-          setLoading(false);
-        }
+      (pos) => {
+        searchByCoords(pos.coords.latitude, pos.coords.longitude);
       },
       (geoErr) => {
         setLoading(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setError('位置情報の利用が許可されていません。スマホの設定から位置情報を許可してください。');
+          setError('位置情報の許可が拒否されています（iPhoneの設定＞プライバシー＞位置情報サービス＞SafariのWebサイトを確認してください）。下の地名・駅名検索も使えます。');
+        } else if (geoErr.code === geoErr.TIMEOUT) {
+          setError('現在地の測位がタイムアウトしました（屋内・地下で電波が弱い可能性があります）。Wi-Fiをオンにするか、下の地名・駅名検索をお試しください。');
         } else {
-          setError('現在地を取得できませんでした。「位置情報を再取得」ボタンを押してください。');
+          setError(`位置情報を特定できませんでした（コード:${geoErr.code}）。下の地名・駅名から検索できます。`);
         }
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      {
+        enableHighAccuracy: false, // 屋内でもWi-Fi/基地局から高速取得するためfalseに設定
+        timeout: 20000,            // タイムアウトを20秒に延長
+        maximumAge: 60000,         // 1分以内のキャッシュ位置情報を許容
+      }
     );
   };
 
-  // 画面を開いた瞬間に自動で位置情報と周辺店舗を取得
+  // 地名・駅名から緯度経度を検索して周辺店舗を出す機能（GPS失敗時のバックアップ）
+  const handleAreaSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!areaQuery.trim()) return;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(areaQuery.trim())}&limit=1`
+      );
+      const results = await res.json();
+      if (results && results.length > 0) {
+        await searchByCoords(parseFloat(results[0].lat), parseFloat(results[0].lon));
+      } else {
+        setLoading(false);
+        setError('指定された駅名・地名が見つかりませんでした。別の地名でお試しください。');
+      }
+    } catch {
+      setLoading(false);
+      setError('地名検索中に通信エラーが発生しました。');
+    }
+  };
+
   useEffect(() => {
     fetchNearbyStores();
   }, []);
@@ -158,12 +194,13 @@ export const NearbyFlyersTab: React.FC = () => {
 
   return (
     <div className="space-y-3 mb-6">
-      <div className="bg-white p-3.5 rounded-xl shadow-sm border border-emerald-100">
-        <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="bg-white p-3.5 rounded-xl shadow-sm border border-emerald-100 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm sm:text-base font-bold text-emerald-900">
             📍 現在地周辺の店舗・お得情報
           </h2>
           <button
+            type="button"
             onClick={fetchNearbyStores}
             disabled={loading}
             className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-xs font-bold rounded-lg transition shrink-0"
@@ -171,13 +208,28 @@ export const NearbyFlyersTab: React.FC = () => {
             {loading ? '検索中...' : '位置情報を再取得'}
           </button>
         </div>
-        <p className="text-xs text-gray-500">
-          半径2.5km以内のコンビニ・スーパー・ドラッグストア・ホームセンターを自動表示しています。
-        </p>
+
+        {/* GPSが効かない屋内でも使える駅名・市区町村検索フォーム */}
+        <form onSubmit={handleAreaSearch} className="flex gap-1.5">
+          <input
+            type="text"
+            value={areaQuery}
+            onChange={(e) => setAreaQuery(e.target.value)}
+            placeholder="GPSが使えない場合：駅名や市区町村を入力（例：難波駅）"
+            className="flex-1 text-xs px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-emerald-500"
+          />
+          <button
+            type="submit"
+            disabled={loading || !areaQuery.trim()}
+            className="px-3 py-2 bg-slate-700 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-bold rounded-lg shrink-0"
+          >
+            地域検索
+          </button>
+        </form>
       </div>
 
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
+        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg leading-relaxed">
           {error}
         </div>
       )}
@@ -193,6 +245,7 @@ export const NearbyFlyersTab: React.FC = () => {
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setFilter(tab.id as any)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
                 filter === tab.id
@@ -230,7 +283,6 @@ export const NearbyFlyersTab: React.FC = () => {
                 </span>
               </div>
 
-              {/* チェーン店ごとの自動判定お得情報 */}
               {store.dealTip && (
                 <div className="my-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200/80 rounded-lg text-xs text-amber-900 font-medium">
                   💡 {store.dealTip}
