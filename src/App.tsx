@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BottomNav } from './components/BottomNav';
 import { DealsTab } from './components/DealsTab';
+import { NearbyFlyersTab } from './components/NearbyFlyersTab';
 import { ShoppingTab } from './components/ShoppingTab';
 import { StoresTab } from './components/StoresTab';
 import {
@@ -106,7 +107,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F6F9F7] text-[#111F17]">
-      {/* Non-sticky top bar keeps mobile sticky surfaces well below 15% cap */}
       <header className="bg-white border-b border-slate-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
           <h1 className="text-base sm:text-lg font-bold tracking-tight text-emerald-800 whitespace-nowrap shrink-0">
@@ -155,8 +155,7 @@ export default function App() {
         </div>
       </header>
 
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28">
-        {/* ▼ 開いた最初の画面にそのまま周辺店舗とお得情報を表示 ▼ */}
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28">
         {activeTab === 'stores' && <NearbyFlyersTab />}
 
         {activeTab === 'stores' && (
